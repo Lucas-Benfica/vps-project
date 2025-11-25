@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # 1. Banco de Dados
+  postgres:
+    image: postgres:15-alpine
+    container_name: vps_db_prod
+    environment:
+      POSTGRES_USER: user_vps
+      POSTGRES_PASSWORD: password_vps
+      POSTGRES_DB: vps_control_db
+    volumes:
+      # Salva os dados do banco num volume do Docker para não perder se reiniciar
+      - pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - vps_network
+
+  # 2. Backend (API)
+  backend:
+    build: ./vps-backend
+    container_name: vps_api_prod
+    ports:
+      - "3333:3333"
+    environment:
+      # Conecta no serviço 'postgres' definido acima
+      DATABASE_URL: "postgresql://user_vps:password_vps@postgres:5432/vps_control_db?schema=public"
+      PORT: 3333
+      JWT_SECRET: "segredo_super_secreto"
+      
+      # ONDE SALVAR O ARQUIVO DENTRO DO CONTAINER
+      CONFIG_OUTPUT_DIR: "/app/server_configs"
+    
+    volumes:
+      - ./server_configs:/app/server_configs
+    
+    depends_on:
+      - postgres
+    networks:
+      - vps_network
+
+  # 3. Frontend
+  frontend:
+    build:
+      context: ./vps-control-panel
+      args:
+        # O navegador do usuário (fora do Docker) precisa acessar o backend em localhost
+        VITE_API_URL: "http://localhost:3333"
+    container_name: vps_web_prod
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - vps_network
+
+volumes:
+  pgdata_prod:
+
+networks:
+  vps_network:
+    driver: bridge
